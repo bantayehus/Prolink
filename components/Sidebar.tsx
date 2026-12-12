@@ -6,30 +6,54 @@ import {
   Package,
   ShoppingCart,
   UserCheck,
-  LogOut,
   ChevronLeft,
   ChevronRight,
   Briefcase,
   MessageSquare,
+  UserCog,
+  ShieldCheck,
+  ScrollText,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { ROUTE_PERMISSIONS } from '@/lib/permissions';
 
-const menuItems = [
-  { name: 'Dashboard', icon: LayoutDashboard, href: '/' },
-  { name: 'Providers', icon: UserCheck, href: '/providers' },
-  { name: 'Customers', icon: Users, href: '/customers' },
-  { name: 'Categories', icon: Package, href: '/categories' },
-  { name: 'Services', icon: Briefcase, href: '/services' },
-  { name: 'Orders', icon: ShoppingCart, href: '/orders' },
-  { name: 'Feedbacks', icon: MessageSquare, href: '/feedbacks' },
+const menuSections = [
+  {
+    title: 'Marketplace',
+    items: [
+      { name: 'Dashboard', icon: LayoutDashboard, href: '/' },
+      { name: 'Providers', icon: UserCheck, href: '/providers' },
+      { name: 'Customers', icon: Users, href: '/customers' },
+      { name: 'Categories', icon: Package, href: '/categories' },
+      { name: 'Services', icon: Briefcase, href: '/services' },
+      { name: 'Orders', icon: ShoppingCart, href: '/orders' },
+      { name: 'Feedbacks', icon: MessageSquare, href: '/feedbacks' },
+    ],
+  },
+  {
+    title: 'Access Control',
+    items: [
+      { name: 'Admin Users', icon: UserCog, href: '/admin-users' },
+      { name: 'Roles & Permissions', icon: ShieldCheck, href: '/roles' },
+      { name: 'Audit Log', icon: ScrollText, href: '/audit-logs' },
+    ],
+  },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
-  const { logout } = useAuth();
+  const { hasAnyPermission } = useAuth();
+
+  // Only show the pages the signed-in admin's roles allow
+  const sections = menuSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => hasAnyPermission(ROUTE_PERMISSIONS[item.href] ?? [])),
+    }))
+    .filter((section) => section.items.length > 0);
 
   return (
     <aside
@@ -62,7 +86,14 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 p-3 space-y-5 overflow-y-auto">
-        {menuItems.map((item) => {
+        {sections.map((section) => (
+          <div key={section.title} className="space-y-1.5">
+            {!collapsed && (
+              <p className="px-3 pt-1 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                {section.title}
+              </p>
+            )}
+            {section.items.map((item) => {
           const Icon = item.icon;
           const isActive = pathname === item.href;
 
@@ -80,7 +111,9 @@ export function Sidebar() {
               {!collapsed && <span className="truncate">{item.name}</span>}
             </Link>
           );
-        })}
+            })}
+          </div>
+        ))}
       </nav>
 
       {/* Bottom Section */}

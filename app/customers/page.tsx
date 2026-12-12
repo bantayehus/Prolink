@@ -12,6 +12,8 @@ import {
   UserX,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
+import { Can } from '@/components/Can';
+import { PERMISSIONS } from '@/lib/permissions';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -114,12 +116,14 @@ export default function CustomersPage() {
             >
               <RefreshCw size={15} /> Refresh
             </button>
-            <button
-              onClick={handleExport}
-              className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-sm font-medium transition shadow-lg shadow-indigo-500/20"
-            >
-              <Download size={15} /> Export CSV
-            </button>
+            <Can permission={PERMISSIONS.REPORT_EXPORT}>
+              <button
+                onClick={handleExport}
+                className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-sm font-medium transition shadow-lg shadow-indigo-500/20"
+              >
+                <Download size={15} /> Export CSV
+              </button>
+            </Can>
           </div>
         </div>
       </div>

@@ -5,6 +5,8 @@ import {
   User, Phone, Calendar 
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
+import { Can } from '@/components/Can';
+import { PERMISSIONS } from '@/lib/permissions';
 import { exportToCSV } from '@/lib/exportUtils';
 import { useRouter } from 'next/navigation';
 import toast, { Toaster } from 'react-hot-toast';
@@ -89,12 +91,14 @@ export default function FeedbacksPage() {
             >
               <RefreshCw size={15} /> Refresh
             </button>
-            <button
-              onClick={handleExport}
-              className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-xl text-sm font-medium transition"
-            >
-              <Download size={15} /> Export CSV
-            </button>
+            <Can permission={PERMISSIONS.REPORT_EXPORT}>
+              <button
+                onClick={handleExport}
+                className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-xl text-sm font-medium transition"
+              >
+                <Download size={15} /> Export CSV
+              </button>
+            </Can>
           </div>
         </div>
 
