@@ -167,7 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         apiClient.setToken(response.token);
         setIsAuthenticated(true);
         setUser({
-          fullName: response.fullName || 'Admin User',
+          fullName: response.fullName || ' User',
           phone,
           roles: '',
         });

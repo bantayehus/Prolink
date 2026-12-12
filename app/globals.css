@@ -95,19 +95,19 @@ body {
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
+  --background: oklch(0.13 0.03 260);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: oklch(0.17 0.03 260);
   --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
+  --popover: oklch(0.17 0.03 260);
   --popover-foreground: oklch(0.985 0 0);
   --primary: oklch(0.922 0 0);
   --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
+  --secondary: oklch(0.22 0.03 260);
   --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
+  --muted: oklch(0.22 0.03 260);
   --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
+  --accent: oklch(0.22 0.03 260);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
@@ -118,11 +118,11 @@ body {
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
+  --sidebar: oklch(0.15 0.03 260);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent: oklch(0.22 0.03 260);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
@@ -139,3 +139,77 @@ body {
     @apply font-sans;
   }
 }
+
+/* ─── Animated Background Orbs ─────────────────────────────── */
+@keyframes orb-float-1 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  25% { transform: translate(60px, -40px) scale(1.1); }
+  50% { transform: translate(-30px, 50px) scale(0.95); }
+  75% { transform: translate(40px, 30px) scale(1.05); }
+}
+
+@keyframes orb-float-2 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  25% { transform: translate(-50px, 40px) scale(0.9); }
+  50% { transform: translate(40px, -50px) scale(1.15); }
+  75% { transform: translate(-30px, -20px) scale(1); }
+}
+
+@keyframes orb-float-3 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(50px, 30px) scale(1.1); }
+  66% { transform: translate(-40px, -30px) scale(0.9); }
+}
+
+@keyframes orb-float-4 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  30% { transform: translate(-60px, -30px) scale(1.05); }
+  60% { transform: translate(30px, 40px) scale(0.95); }
+}
+
+@keyframes orb-float-5 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  40% { transform: translate(40px, -40px) scale(1.1); }
+  70% { transform: translate(-30px, 20px) scale(0.9); }
+}
+
+@keyframes orb-float-6 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  35% { transform: translate(-40px, 30px) scale(1.08); }
+  65% { transform: translate(30px, -35px) scale(0.92); }
+}
+
+@keyframes orb-float-7 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  30% { transform: translate(45px, 25px) scale(1.12); }
+  70% { transform: translate(-35px, -25px) scale(0.9); }
+}
+
+@keyframes orb-float-8 {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  40% { transform: translate(-30px, -40px) scale(1.05); }
+  75% { transform: translate(35px, 30px) scale(0.95); }
+}
+
+/* Central glow pulse */
+@keyframes glow-pulse {
+  0%, 100% { opacity: 0.6; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+}
+
+/* Subtle grid drift */
+@keyframes grid-drift {
+  0%, 100% { background-position: 0 0; }
+  50% { background-position: 30px 30px; }
+}
+
+.animate-orb-1 { animation: orb-float-1 18s ease-in-out infinite; }
+.animate-orb-2 { animation: orb-float-2 22s ease-in-out infinite; }
+.animate-orb-3 { animation: orb-float-3 26s ease-in-out infinite; }
+.animate-orb-4 { animation: orb-float-4 20s ease-in-out infinite; }
+.animate-orb-5 { animation: orb-float-5 24s ease-in-out infinite; }
+.animate-orb-6 { animation: orb-float-6 28s ease-in-out infinite; }
+.animate-orb-7 { animation: orb-float-7 21s ease-in-out infinite; }
+.animate-orb-8 { animation: orb-float-8 25s ease-in-out infinite; }
+.animate-glow-pulse { animation: glow-pulse 8s ease-in-out infinite; }
+.animate-grid-drift { animation: grid-drift 30s linear infinite; }

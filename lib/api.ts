@@ -37,26 +37,7 @@ class ApiClient {
     this.token = null;
     localStorage.removeItem('adminToken');
   }
-  // ─── Unauthenticated request ─────────────────────────────────────────
-  // private async publicRequest(endpoint: string, options: RequestInit = {}) {
-  //   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  //   const url = `${BASE_URL}${cleanEndpoint}`;
-
-  //   const response = await fetch(url, {
-  //     ...options,
-  //     headers: {
-  //       'Content-Type': 'application/json',
-  //       ...options.headers,
-  //     },
-  //   });
-
-  //   if (!response.ok) {
-  //     const errorText = await response.text().catch(() => 'No error details');
-  //     throw new Error(`HTTP ${response.status}: ${errorText}`);
-  //   }
-
-  //   return response.json();
-  // }
+  
 
 
   private async publicRequest(endpoint: string, options: RequestInit = {}) {
