@@ -12,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
+import { Can } from '@/components/Can';
+import { PERMISSIONS } from '@/lib/permissions';
 import { exportToCSV } from '@/lib/exportUtils';
 import { useRouter } from 'next/navigation';
 import toast, { Toaster } from 'react-hot-toast';
@@ -220,18 +222,22 @@ export default function CategoriesPage() {
             >
               <RefreshCw size={15} /> Refresh
             </button>
-            <button
-              onClick={handleExport}
-              className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-xl text-sm font-medium transition"
-            >
-              <Download size={15} /> Export CSV
-            </button>
+            <Can permission={PERMISSIONS.REPORT_EXPORT}>
+              <button
+                onClick={handleExport}
+                className="flex items-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-xl text-sm font-medium transition"
+              >
+                <Download size={15} /> Export CSV
+              </button>
+            </Can>
+            <Can permission={PERMISSIONS.CATEGORY_CREATE}>
             <button
               onClick={openAddModal}
               className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-sm font-semibold transition shadow-lg shadow-indigo-500/20"
             >
               <Plus size={16} /> Add Category
             </button>
+            </Can>
           </div>
         </div>
 
@@ -279,18 +285,22 @@ export default function CategoriesPage() {
                   </p>
                 </div>
                 <div className="px-5 pb-4 flex justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
+                  <Can permission={PERMISSIONS.CATEGORY_UPDATE} fallback={<span />}>
                   <button
                     onClick={() => openEditModal(cat)}
                     className="p-2 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 rounded-lg text-indigo-600 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 transition"
                   >
                     <Edit2 size={16} />
                   </button>
+                  </Can>
+                  <Can permission={PERMISSIONS.CATEGORY_DELETE}>
                   <button
                     onClick={() => openDeleteModal(cat.id, cat.name)}
                     className="p-2 hover:bg-rose-50 dark:hover:bg-rose-500/10 rounded-lg text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 transition"
                   >
                     <Trash2 size={16} />
                   </button>
+                  </Can>
                 </div>
               </div>
             ))}

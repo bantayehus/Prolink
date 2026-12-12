@@ -7,6 +7,113 @@ export interface LoginResponse {
   fullName?: string;
 }
 
+// ─── Access control types ────────────────────────────────────────────────────
+export interface RoleSummary {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface CurrentUser {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  accountTypes: string[];
+  admin: boolean;
+  superAdmin: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt: string | null;
+  roles: RoleSummary[];
+  permissions: string[];
+}
+
+export interface AdminUser {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  gender: string | null;
+  address: string | null;
+  enabled: boolean;
+  superAdmin: boolean;
+  mustChangePassword: boolean;
+  lastLoginAt: string | null;
+  createdAt: string | null;
+  roles: RoleSummary[];
+}
+
+export interface AdminRole {
+  id: number;
+  code: string;
+  name: string;
+  description: string | null;
+  systemRole: boolean;
+  editable: boolean;
+  deletable: boolean;
+  permissions: string[];
+  userCount: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface PermissionGroup {
+  module: string;
+  label: string;
+  permissions: { code: string; description: string }[];
+}
+
+export interface AuditLogEntry {
+  id: number;
+  createdAt: string;
+  actorId: number | null;
+  actorPhone: string | null;
+  actorName: string | null;
+  action: string;
+  targetType: string | null;
+  targetId: string | null;
+  details: string | null;
+  ipAddress: string | null;
+}
+
+export interface Page<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface AdminUserPayload {
+  fullName: string;
+  phone?: string;
+  email?: string;
+  gender?: string;
+  address?: string;
+  password?: string;
+  roleIds: number[];
+}
+
+export interface RolePayload {
+  name: string;
+  description?: string;
+  permissions: string[];
+}
+
+/** Extracts a displayable message from an unknown thrown value. */
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function toQuery(params: Record<string, string | number | boolean | undefined | null>): string {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== '') q.append(k, String(v));
+  });
+  const str = q.toString();
+  return str ? `?${str}` : '';
+}
+
 // ─── Helper: build national ID image URL by phone ───────────────────────────
 export function getNationalIdUrl(phone: string | null): string | null {
   if (!phone) return null;
@@ -153,6 +260,10 @@ class ApiClient {
         let errorMessage: string;
         try {
           const errorData = await response.json();
+          // Account still on a temporary password: the layout sends the user to the change-password page
+          if (response.status === 403 && errorData.code === 'PASSWORD_CHANGE_REQUIRED') {
+            window.dispatchEvent(new Event('password-change-required'));
+          }
           // Extract the 'message' field from your API's JSON response
           errorMessage = errorData.message || `HTTP ${response.status}: An error occurred`;
         } catch (e) {
@@ -323,6 +434,72 @@ async updateCategory(id: number, name: string, description: string, image?: File
   }
 
   return response.json();
+}
+
+// ─── Current user / own account ───────────────────────────────────────
+async getMe(): Promise<CurrentUser> {
+  return this.authRequest('/api/auth/me');
+}
+
+async changeOwnPassword(currentPassword: string, newPassword: string, confirmPassword: string): Promise<{ token: string; message: string }> {
+  const result = await this.authRequest('/api/admin/account/password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+  });
+  // Changing the password revokes existing tokens; the backend returns a fresh one
+  if (result?.token) this.setToken(result.token);
+  return result;
+}
+
+// ─── Admin users ──────────────────────────────────────────────────────
+async getAdminUsers(params: { search?: string; enabled?: boolean | null; roleId?: number | null; page?: number; size?: number } = {}): Promise<Page<AdminUser>> {
+  return this.authRequest(`/api/admin/users${toQuery(params)}`);
+}
+
+async createAdminUser(payload: AdminUserPayload): Promise<AdminUser> {
+  return this.authRequest('/api/admin/users', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+async updateAdminUser(id: number, payload: AdminUserPayload): Promise<AdminUser> {
+  return this.authRequest(`/api/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+}
+
+async setAdminUserStatus(id: number, enabled: boolean): Promise<AdminUser> {
+  return this.authRequest(`/api/admin/users/${id}/status`, { method: 'PATCH', body: JSON.stringify({ enabled }) });
+}
+
+async resetAdminUserPassword(id: number, newPassword: string) {
+  return this.authRequest(`/api/admin/users/${id}/reset-password`, { method: 'POST', body: JSON.stringify({ newPassword }) });
+}
+
+async deleteAdminUser(id: number) {
+  return this.authRequest(`/api/admin/users/${id}`, { method: 'DELETE' });
+}
+
+// ─── Roles & permissions ──────────────────────────────────────────────
+async getRoles(): Promise<AdminRole[]> {
+  return this.authRequest('/api/admin/roles');
+}
+
+async getPermissionCatalog(): Promise<PermissionGroup[]> {
+  return this.authRequest('/api/admin/permissions');
+}
+
+async createRole(payload: RolePayload): Promise<AdminRole> {
+  return this.authRequest('/api/admin/roles', { method: 'POST', body: JSON.stringify(payload) });
+}
+
+async updateRole(id: number, payload: RolePayload): Promise<AdminRole> {
+  return this.authRequest(`/api/admin/roles/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+}
+
+async deleteRole(id: number) {
+  return this.authRequest(`/api/admin/roles/${id}`, { method: 'DELETE' });
+}
+
+// ─── Audit log ────────────────────────────────────────────────────────
+async getAuditLogs(params: { search?: string; action?: string; page?: number; size?: number } = {}): Promise<Page<AuditLogEntry>> {
+  return this.authRequest(`/api/admin/audit-logs${toQuery(params)}`);
 }
 
 async deleteCategory(id: number) {

@@ -1,15 +1,17 @@
 'use client';
 import { usePathname } from 'next/navigation';
-import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { AuthProvider, useAuth, CHANGE_PASSWORD_ROUTE } from "@/context/AuthContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { Sidebar } from "@/components/Sidebar";
 import { TopBar } from "@/components/TopBar";
 import { AnimatedBackground } from "@/components/AnimatedBackground";
+import { AccessDenied } from "@/components/AccessDenied";
+import { requiredPermissionsFor } from "@/lib/permissions";
 import "./globals.css";
 
 function AppContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { loading, isAuthenticated } = useAuth();
+  const { loading, isAuthenticated, user, hasAnyPermission } = useAuth();
 
   const isLoginPage = pathname === '/login';
 
@@ -43,7 +45,28 @@ function AppContent({ children }: { children: React.ReactNode }) {
     );
   }
 
-  // 3. Logged in → show app
+  // 3. Temporary password → only the change-password page is available
+  if (user?.mustChangePassword) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0B1024]">
+        <AnimatedBackground />
+        <div className="relative z-10">
+          {pathname === CHANGE_PASSWORD_ROUTE ? (
+            children
+          ) : (
+            <div className="flex h-screen items-center justify-center text-slate-500 dark:text-slate-400">
+              Redirecting...
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 4. Logged in → show app, guarding pages by permission
+  const required = requiredPermissionsFor(pathname);
+  const allowed = !required || hasAnyPermission(required);
+
   return (
     <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-[#0B1024]">
       <AnimatedBackground />
@@ -51,7 +74,7 @@ function AppContent({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col min-w-0 relative z-10">
         {!isLoginPage && <TopBar />}
         <main className="flex-1 overflow-auto bg-slate-50/80 dark:bg-[#0B1024]/80 backdrop-blur-sm">
-          {children}
+          {allowed ? children : <AccessDenied />}
         </main>
       </div>
     </div>

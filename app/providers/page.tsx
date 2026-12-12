@@ -7,8 +7,11 @@ import {
   ChevronLeft, ChevronRight
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
+import { Can } from '@/components/Can';
+import { PERMISSIONS } from '@/lib/permissions';
 import { exportToCSV } from '@/lib/exportUtils';
 import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import toast, { Toaster } from 'react-hot-toast';
 
@@ -43,6 +46,8 @@ export default function ProvidersPage() {
   const [imageLoading, setImageLoading] = useState(false);
 
   const router = useRouter();
+  const { hasPermission } = useAuth();
+  const canViewDocuments = hasPermission(PERMISSIONS.PROVIDER_DOCUMENT_VIEW);
 
   useEffect(() => {
     const token = apiClient.getToken();
@@ -56,7 +61,7 @@ export default function ProvidersPage() {
   useEffect(() => {
     if (nationalIdSrc) URL.revokeObjectURL(nationalIdSrc);
     setNationalIdSrc(null);
-    if (!selectedProvider?.phone) return;
+    if (!selectedProvider?.phone || !canViewDocuments) return;
 
     setImageLoading(true);
     apiClient.getProviderImage(selectedProvider.phone).then((src) => {
@@ -67,7 +72,7 @@ export default function ProvidersPage() {
     return () => {
       if (nationalIdSrc) URL.revokeObjectURL(nationalIdSrc);
     };
-  }, [selectedProvider]);
+  }, [selectedProvider, canViewDocuments]);
 
   const fetchProviders = async () => {
     setLoading(true);
@@ -178,12 +183,14 @@ export default function ProvidersPage() {
             >
               <RefreshCw size={15} /> Refresh
             </button>
-            <button
-              onClick={handleExport}
-              className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-sm font-medium transition shadow-lg shadow-indigo-500/20"
-            >
-              <Download size={15} /> Export CSV
-            </button>
+            <Can permission={PERMISSIONS.REPORT_EXPORT}>
+              <button
+                onClick={handleExport}
+                className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-sm font-medium transition shadow-lg shadow-indigo-500/20"
+              >
+                <Download size={15} /> Export CSV
+              </button>
+            </Can>
           </div>
         </div>
       </div>
@@ -516,7 +523,11 @@ export default function ProvidersPage() {
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-3">
                   National ID
                 </p>
-                {imageLoading ? (
+                {!canViewDocuments ? (
+                  <div className="h-24 flex items-center justify-center bg-slate-50 dark:bg-slate-800/50 border border-dashed border-slate-300 dark:border-slate-600 rounded-2xl">
+                    <p className="text-slate-400 text-sm">Your role does not allow viewing identity documents</p>
+                  </div>
+                ) : imageLoading ? (
                   <div className="h-48 flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl gap-3">
                     <div className="animate-spin w-7 h-7 border-4 border-indigo-500 border-t-transparent rounded-full" />
                     <p className="text-slate-400 text-sm">Loading ID image...</p>
@@ -568,7 +579,7 @@ export default function ProvidersPage() {
                 Close
               </button>
 
-              {!selectedProvider.verified && (
+              {!selectedProvider.verified && hasPermission(PERMISSIONS.PROVIDER_VERIFY) && (
                 <div className="flex gap-3">
                   <Button
                     onClick={() => handleVerify(selectedProvider.phone, true)}
