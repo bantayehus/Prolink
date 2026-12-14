@@ -152,6 +152,24 @@ export interface MarketplaceSettings {
 }
 
 // ─── Advertisements ──────────────────────────────────────────────────────────
+/** Commission settings for one category. commissionPercent null = uses the marketplace default. */
+export interface CategoryCommission {
+  categoryId: number;
+  name: string;
+  active: boolean;
+  commissionPercent: number | null;
+  effectivePercent: number;
+  usesDefault: boolean;
+}
+
+export type ModerationTarget = 'categories' | 'services' | 'providers' | 'customers';
+
+export interface StatusChangeResult {
+  id: number;
+  enabled: boolean;
+  reason: string | null;
+}
+
 export interface Advertisement {
   id: number;
   title: string;
@@ -472,6 +490,26 @@ class ApiClient {
     return this.authRequest('/api/admin/marketplace-settings', {
       method: 'PUT',
       body: JSON.stringify(settings),
+    });
+  }
+
+  async getCategoryCommissions(): Promise<CategoryCommission[]> {
+    return this.authRequest('/api/admin/categories/commission');
+  }
+
+  /** percent null puts the category back on the marketplace default rate. */
+  async updateCategoryCommission(categoryId: number, percent: number | null): Promise<CategoryCommission> {
+    return this.authRequest(`/api/admin/categories/${categoryId}/commission`, {
+      method: 'PUT',
+      body: JSON.stringify({ commissionPercent: percent }),
+    });
+  }
+
+  /** Enables or disables a category, service, provider or customer. A reason is required to disable. */
+  async setStatus(target: ModerationTarget, id: number, enabled: boolean, reason?: string): Promise<StatusChangeResult> {
+    return this.authRequest(`/api/admin/${target}/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled, reason: reason ?? null }),
     });
   }
 

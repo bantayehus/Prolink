@@ -4,7 +4,7 @@ import {
   Phone, MapPin, Briefcase, Star, Mail, Shield,
   ShieldCheck, User, FileText, Hash,
   Download, RefreshCw, Search, Users, Clock,
-  ChevronLeft, ChevronRight, Ban, LockOpen, ShieldAlert
+  ChevronLeft, ChevronRight, Ban, LockOpen, ShieldAlert, Power
 } from 'lucide-react';
 import { apiClient, errorMessage } from '@/lib/api';
 import { Can } from '@/components/Can';
@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import toast, { Toaster } from 'react-hot-toast';
+import { StatusToggleModal } from '@/components/StatusToggleModal';
 
 interface Provider {
   id: number;
@@ -33,6 +34,12 @@ interface Provider {
   totalRejections?: number | null;
   accessBlocked?: boolean;
   blockedAt?: string | null;
+  /** Disabled on the marketplace by an admin. */
+  disabled?: boolean;
+  disabledReason?: string | null;
+  disabledAt?: string | null;
+  /** False when the whole account is suspended (Customers page). */
+  accountEnabled?: boolean;
 }
 
 const ITEMS_PER_PAGE = 8;
@@ -43,7 +50,8 @@ export default function ProvidersPage() {
   const [selectedProvider, setSelectedProvider] = useState<Provider | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'verified' | 'pending'>('all');
+  const [filter, setFilter] = useState<'all' | 'verified' | 'pending' | 'disabled'>('all');
+  const [statusTarget, setStatusTarget] = useState<Provider | null>(null);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [nationalIdSrc, setNationalIdSrc] = useState<string | null>(null);
@@ -146,6 +154,8 @@ export default function ProvidersPage() {
         Rating: p.rating.toFixed(1),
         Status: p.verified ? 'Verified' : 'Pending',
         Blocked: p.accessBlocked ? 'Yes' : 'No',
+        Disabled: p.disabled ? 'Yes' : 'No',
+        'Disabled reason': p.disabledReason ?? '',
         'Rejections in a row': p.consecutiveRejections ?? 0,
         'Total rejections': p.totalRejections ?? 0,
       })),
@@ -157,12 +167,19 @@ export default function ProvidersPage() {
     total: providers.length,
     verified: providers.filter((p) => p.verified).length,
     pending: providers.filter((p) => !p.verified).length,
+    disabled: providers.filter((p) => p.disabled).length,
   };
 
   const filtered = providers
     .filter((p) => {
       const matchesFilter =
-        filter === 'all' ? true : filter === 'verified' ? p.verified : !p.verified;
+        filter === 'all'
+          ? true
+          : filter === 'verified'
+            ? p.verified
+            : filter === 'disabled'
+              ? !!p.disabled
+              : !p.verified;
       const matchesSearch =
         p.fullName?.toLowerCase().includes(search.toLowerCase()) ||
         p.phone?.includes(search) ||
@@ -275,7 +292,7 @@ export default function ProvidersPage() {
         {/* Filters + Search */}
         <div className="flex flex-wrap gap-3 items-center justify-between">
           <div className="flex gap-2">
-            {(['all', 'pending', 'verified'] as const).map((f) => (
+            {(['all', 'pending', 'verified', 'disabled'] as const).map((f) => (
               <button
                 key={f}
                 onClick={() => {
@@ -291,7 +308,7 @@ export default function ProvidersPage() {
                 {f}
                 {f !== 'all' && (
                   <span className="ml-1.5 text-xs opacity-70">
-                    ({f === 'verified' ? stats.verified : stats.pending})
+                    ({f === 'verified' ? stats.verified : f === 'disabled' ? stats.disabled : stats.pending})
                   </span>
                 )}
               </button>
@@ -395,6 +412,11 @@ export default function ProvidersPage() {
                           {p.accessBlocked && (
                             <span className="ml-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30">
                               <Ban size={12} /> Blocked
+                            </span>
+                          )}
+                          {p.disabled && (
+                            <span className="ml-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-slate-100 dark:bg-slate-700/40 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-600">
+                              <Power size={12} /> Disabled
                             </span>
                           )}
                         </td>
@@ -556,6 +578,22 @@ export default function ProvidersPage() {
                 </div>
               </div>
 
+              {selectedProvider.disabled && (
+                <div className="md:col-span-2 flex gap-3 p-4 rounded-2xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 text-sm text-rose-800 dark:text-rose-300">
+                  <Power size={18} className="flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold">
+                      Disabled on the marketplace
+                      {selectedProvider.disabledAt && ` since ${new Date(selectedProvider.disabledAt).toLocaleString()}`}
+                    </p>
+                    {selectedProvider.disabledReason && <p className="mt-0.5">Reason: {selectedProvider.disabledReason}</p>}
+                    <p className="mt-1 text-xs opacity-80">
+                      Their services are hidden and they cannot accept new requests.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="md:col-span-2">
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2">
                   Bio
@@ -625,6 +663,17 @@ export default function ProvidersPage() {
                 Close
               </button>
 
+              <div className="flex gap-3 items-center">
+              {selectedProvider.verified && hasPermission(PERMISSIONS.PROVIDER_STATUS_MANAGE) && (
+                <Button
+                  onClick={() => setStatusTarget(selectedProvider)}
+                  variant={selectedProvider.disabled ? 'default' : 'destructive'}
+                  className={selectedProvider.disabled ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : ''}
+                >
+                  <Power size={15} /> {selectedProvider.disabled ? 'Enable provider' : 'Disable provider'}
+                </Button>
+              )}
+
               {selectedProvider.accessBlocked && hasPermission(PERMISSIONS.PROVIDER_UPDATE) && (
                 <Button
                   onClick={() => handleUnblock(selectedProvider)}
@@ -634,6 +683,7 @@ export default function ProvidersPage() {
                   <LockOpen size={15} /> Unblock provider
                 </Button>
               )}
+              </div>
 
               {!selectedProvider.verified && hasPermission(PERMISSIONS.PROVIDER_VERIFY) && (
                 <div className="flex gap-3">
@@ -654,6 +704,25 @@ export default function ProvidersPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {statusTarget && (
+        <StatusToggleModal
+          target="providers"
+          id={statusTarget.id}
+          name={`${statusTarget.fullName} · ${statusTarget.phone}`}
+          currentlyEnabled={!statusTarget.disabled}
+          onClose={() => setStatusTarget(null)}
+          onDone={(enabled, reason) => {
+            const patch = (p: Provider): Provider =>
+              p.id === statusTarget.id
+                ? { ...p, disabled: !enabled, disabledReason: reason, disabledAt: enabled ? null : new Date().toISOString() }
+                : p;
+            setProviders((all) => all.map(patch));
+            setSelectedProvider((cur) => (cur ? patch(cur) : cur));
+            setStatusTarget(null);
+          }}
+        />
       )}
     </div>
   );

@@ -10,15 +10,38 @@ import {
   Users,
   UserCheck,
   UserX,
+  Power,
+  Briefcase,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 import { Can } from '@/components/Can';
 import { PERMISSIONS } from '@/lib/permissions';
+import { useAuth } from '@/context/AuthContext';
+import { StatusToggleModal } from '@/components/StatusToggleModal';
 
 const ITEMS_PER_PAGE = 10;
 
+interface Customer {
+  id: number;
+  fullName: string;
+  email: string | null;
+  phone: string;
+  address: string | null;
+  gender: string | null;
+  status: string;
+  joinedDate: string | null;
+  enabled: boolean;
+  disabledReason: string | null;
+  disabledAt: string | null;
+  /** Also works as a provider (same account). */
+  provider: boolean;
+}
+
 export default function CustomersPage() {
-  const [customers, setCustomers] = useState<any[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [statusTarget, setStatusTarget] = useState<Customer | null>(null);
+  const { hasPermission } = useAuth();
+  const canManageStatus = hasPermission(PERMISSIONS.CUSTOMER_STATUS_MANAGE);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -41,16 +64,20 @@ export default function CustomersPage() {
   }, [fetchCustomers]);
 
   const handleExport = () => {
-    const headers = ['Full Name', 'Email', 'Phone', 'Address', 'Gender', 'Status'];
+    const headers = ['Full Name', 'Email', 'Phone', 'Address', 'Gender', 'Status', 'Suspension reason', 'Also provider'];
     const rows = customers.map((c) => [
       c.fullName,
       c.email,
       c.phone,
       c.address,
       c.gender,
-      c.status,
+      c.enabled ? 'Active' : 'Suspended',
+      c.disabledReason ?? '',
+      c.provider ? 'Yes' : 'No',
     ]);
-    const csvContent = [headers, ...rows].map((e) => e.join(',')).join('\n');
+    // Quote every cell so commas in names or reasons do not break the columns
+    const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const csvContent = [headers, ...rows].map((e) => e.map(cell).join(',')).join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv' });
     const url = window.URL.createObjectURL(blob);
@@ -64,12 +91,13 @@ export default function CustomersPage() {
     .filter(
       (c) =>
         c.fullName?.toLowerCase().includes(search.toLowerCase()) ||
-        c.email?.toLowerCase().includes(search.toLowerCase())
+        c.email?.toLowerCase().includes(search.toLowerCase()) ||
+        c.phone?.includes(search)
     )
     // Pending/Inactive items always on top
     .sort((a, b) => {
-      const aPending = a.status !== 'Active' ? 0 : 1;
-      const bPending = b.status !== 'Active' ? 0 : 1;
+      const aPending = a.enabled ? 1 : 0;
+      const bPending = b.enabled ? 1 : 0;
       return aPending - bPending;
     });
 
@@ -84,7 +112,7 @@ export default function CustomersPage() {
     setCurrentPage(Math.max(1, Math.min(page, totalPages)));
   };
 
-  const activeCount = customers.filter((c) => c.status === 'Active').length;
+  const activeCount = customers.filter((c) => c.enabled).length;
   const inactiveCount = customers.length - activeCount;
 
   if (loading) {
@@ -145,7 +173,7 @@ export default function CustomersPage() {
               gradient: 'from-emerald-600 to-teal-600',
             },
             {
-              label: 'Inactive',
+              label: 'Suspended',
               value: inactiveCount,
               icon: UserX,
               gradient: 'from-rose-600 to-red-600',
@@ -179,7 +207,7 @@ export default function CustomersPage() {
           />
           <input
             type="text"
-            placeholder="Search customer..."
+            placeholder="Search name, email or phone..."
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -195,8 +223,8 @@ export default function CustomersPage() {
             <table className="w-full text-sm">
               <thead className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase text-xs tracking-wide">
                 <tr>
-                  {['Name', 'Email', 'Phone', 'Address', 'Gender', 'Status'].map((h) => (
-                    <th key={h} className="px-6 py-4 text-left font-medium">
+                  {['Name', 'Email', 'Phone', 'Address', 'Gender', 'Status', ...(canManageStatus ? ['Actions'] : [])].map((h) => (
+                    <th key={h} className={`px-6 py-4 font-medium ${h === 'Actions' ? 'text-center' : 'text-left'}`}>
                       {h}
                     </th>
                   ))}
@@ -205,19 +233,26 @@ export default function CustomersPage() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {paginatedCustomers.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="px-6 py-16 text-center text-slate-400 dark:text-slate-500">
+                    <td colSpan={canManageStatus ? 7 : 6} className="px-6 py-16 text-center text-slate-400 dark:text-slate-500">
                       No customers found
                     </td>
                   </tr>
                 ) : (
-                  paginatedCustomers.map((c, i) => (
-                    <tr key={i} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                  paginatedCustomers.map((c) => (
+                    <tr key={c.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-3">
                           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
                             {c.fullName?.[0] ?? '?'}
                           </div>
-                          <span className="font-semibold text-slate-900 dark:text-white">{c.fullName}</span>
+                          <div>
+                            <span className="font-semibold text-slate-900 dark:text-white">{c.fullName}</span>
+                            {c.provider && (
+                              <span className="mt-0.5 flex items-center gap-1 text-xs text-indigo-600 dark:text-indigo-400">
+                                <Briefcase size={11} /> Also a provider
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </td>
                       <td className="px-6 py-4 text-slate-500 dark:text-slate-400">{c.email}</td>
@@ -227,14 +262,33 @@ export default function CustomersPage() {
                       <td className="px-6 py-4">
                         <span
                           className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold uppercase ${
-                            c.status === 'Active'
+                            c.enabled
                               ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-500/30'
-                              : 'bg-slate-100 dark:bg-slate-700/50 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-600'
+                              : 'bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30'
                           }`}
                         >
-                          {c.status}
+                          {c.enabled ? 'Active' : 'Suspended'}
                         </span>
+                        {!c.enabled && c.disabledReason && (
+                          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-[220px] truncate" title={c.disabledReason}>
+                            {c.disabledReason}
+                          </p>
+                        )}
                       </td>
+                      {canManageStatus && (
+                        <td className="px-6 py-4 text-center">
+                          <button
+                            onClick={() => setStatusTarget(c)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${
+                              c.enabled
+                                ? 'border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10'
+                                : 'border-emerald-200 dark:border-emerald-500/30 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10'
+                            }`}
+                          >
+                            <Power size={13} /> {c.enabled ? 'Suspend' : 'Reactivate'}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}
@@ -286,6 +340,26 @@ export default function CustomersPage() {
           )}
         </div>
       </div>
+
+      {statusTarget && (
+        <StatusToggleModal
+          target="customers"
+          id={statusTarget.id}
+          name={`${statusTarget.fullName} · ${statusTarget.phone}`}
+          currentlyEnabled={statusTarget.enabled}
+          onClose={() => setStatusTarget(null)}
+          onDone={(enabled, reason) => {
+            setCustomers((all) =>
+              all.map((c) =>
+                c.id === statusTarget.id
+                  ? { ...c, enabled, status: enabled ? 'Active' : 'Disabled', disabledReason: reason }
+                  : c
+              )
+            );
+            setStatusTarget(null);
+          }}
+        />
+      )}
     </div>
   );
 }

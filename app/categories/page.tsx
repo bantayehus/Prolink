@@ -10,6 +10,8 @@ import {
   Download,
   Upload,
   X,
+  Power,
+  Percent,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 import { Can } from '@/components/Can';
@@ -17,12 +19,18 @@ import { PERMISSIONS } from '@/lib/permissions';
 import { exportToCSV } from '@/lib/exportUtils';
 import { useRouter } from 'next/navigation';
 import toast, { Toaster } from 'react-hot-toast';
+import { StatusToggleModal, StatusPill } from '@/components/StatusToggleModal';
+import { filterSelectClass } from '@/components/Modal';
 
 interface Category {
   id: number;
   name: string;
   description: string;
   imagePath: string | null;
+  /** Disabled categories are hidden from the mobile app. */
+  active: boolean;
+  /** Category commission override in percent; null = marketplace default. */
+  commissionPercent: number | null;
 }
 
 function CategoryImage({ name }: { name: string }) {
@@ -55,6 +63,8 @@ export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
+  const [statusTarget, setStatusTarget] = useState<Category | null>(null);
 
   // Add/Edit Modal
   const [showModal, setShowModal] = useState(false);
@@ -117,6 +127,8 @@ export default function CategoriesPage() {
         ID: c.id,
         Name: c.name,
         Description: c.description,
+        Status: c.active === false ? 'Disabled' : 'Enabled',
+        'Commission %': c.commissionPercent ?? 'Default',
       })),
       'categories'
     );
@@ -196,10 +208,13 @@ export default function CategoriesPage() {
     }, 200);
   };
 
+  const isEnabled = (c: Category) => c.active !== false;
+  const disabledCount = categories.filter((c) => !isEnabled(c)).length;
   const filtered = categories.filter(
     (c) =>
-      c.name.toLowerCase().includes(search.toLowerCase()) ||
-      c.description.toLowerCase().includes(search.toLowerCase())
+      (statusFilter === 'all' || (statusFilter === 'enabled') === isEnabled(c)) &&
+      (c.name.toLowerCase().includes(search.toLowerCase()) ||
+        (c.description ?? '').toLowerCase().includes(search.toLowerCase()))
   );
 
   return (
@@ -213,6 +228,7 @@ export default function CategoriesPage() {
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Categories</h1>
             <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">
               {categories.length} total categories
+              {disabledCount > 0 && ` · ${disabledCount} disabled (hidden from the app)`}
             </p>
           </div>
           <div className="flex gap-3">
@@ -242,7 +258,8 @@ export default function CategoriesPage() {
         </div>
 
         {/* Search */}
-        <div className="mt-5 relative max-w-md">
+        <div className="mt-5 flex flex-wrap gap-3 items-center">
+        <div className="relative flex-1 min-w-[240px] max-w-md">
           <Search
             size={16}
             className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500"
@@ -254,6 +271,17 @@ export default function CategoriesPage() {
             onChange={(e) => setSearch(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
           />
+        </div>
+          <select
+            aria-label="Filter by status"
+            className={filterSelectClass}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+          >
+            <option value="all">All statuses</option>
+            <option value="enabled">Enabled</option>
+            <option value="disabled">Disabled</option>
+          </select>
         </div>
       </div>
 
@@ -273,13 +301,28 @@ export default function CategoriesPage() {
             {filtered.map((cat) => (
               <div
                 key={cat.id}
-                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden hover:border-slate-300 dark:hover:border-slate-700 transition-all group shadow-sm dark:shadow-lg"
+                className={`bg-white dark:bg-slate-900 border rounded-2xl overflow-hidden transition-all group shadow-sm dark:shadow-lg ${
+                  isEnabled(cat)
+                    ? 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                    : 'border-rose-200 dark:border-rose-500/30'
+                }`}
               >
                 <div className="relative h-44 bg-slate-100 dark:bg-slate-800">
-                  <CategoryImage name={cat.name} />
+                  <div className={`w-full h-full ${isEnabled(cat) ? '' : 'grayscale'}`}>
+                    <CategoryImage name={cat.name} />
+                  </div>
+                  <div className="absolute top-3 left-3">
+                    <StatusPill enabled={isEnabled(cat)} />
+                  </div>
                 </div>
                 <div className="p-5">
                   <h3 className="font-bold text-lg text-slate-900 dark:text-white">{cat.name}</h3>
+                  <p className="inline-flex items-center gap-1 mt-1 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                    <Percent size={12} />
+                    {cat.commissionPercent != null
+                      ? `Commission ${Number(cat.commissionPercent)}%`
+                      : 'Default commission rate'}
+                  </p>
                   <p className="text-sm text-slate-500 dark:text-slate-400 line-clamp-2 mt-1">
                     {cat.description}
                   </p>
@@ -292,6 +335,19 @@ export default function CategoriesPage() {
                   >
                     <Edit2 size={16} />
                   </button>
+                  </Can>
+                  <Can permission={PERMISSIONS.CATEGORY_STATUS_MANAGE}>
+                    <button
+                      onClick={() => setStatusTarget(cat)}
+                      title={isEnabled(cat) ? 'Disable category' : 'Enable category'}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                        isEnabled(cat)
+                          ? 'text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-500/10'
+                          : 'text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10'
+                      }`}
+                    >
+                      <Power size={14} /> {isEnabled(cat) ? 'Disable' : 'Enable'}
+                    </button>
                   </Can>
                   <Can permission={PERMISSIONS.CATEGORY_DELETE}>
                   <button
@@ -422,6 +478,20 @@ export default function CategoriesPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {statusTarget && (
+        <StatusToggleModal
+          target="categories"
+          id={statusTarget.id}
+          name={statusTarget.name}
+          currentlyEnabled={isEnabled(statusTarget)}
+          onClose={() => setStatusTarget(null)}
+          onDone={(enabled) => {
+            setCategories((all) => all.map((c) => (c.id === statusTarget.id ? { ...c, active: enabled } : c)));
+            setStatusTarget(null);
+          }}
+        />
       )}
 
       {/* Delete Confirmation Modal */}

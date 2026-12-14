@@ -12,6 +12,8 @@ import {
   Briefcase,
   ChevronLeft,
   ChevronRight,
+  Power,
+  Ban,
 } from 'lucide-react';
 import { apiClient } from '@/lib/api';
 import { Can } from '@/components/Can';
@@ -20,6 +22,7 @@ import { exportToCSV } from '@/lib/exportUtils';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import toast, { Toaster } from 'react-hot-toast';
+import { StatusToggleModal } from '@/components/StatusToggleModal';
 
 interface Service {
   id: number;
@@ -32,6 +35,20 @@ interface Service {
   address: string;
   serviceActive: boolean;
   rating?: number;
+  /** Taken off the marketplace by an admin (separate from approval). */
+  adminDisabled?: boolean;
+  adminDisabledReason?: string | null;
+  categoryActive?: boolean;
+  providerDisabled?: boolean;
+  visibleToCustomers?: boolean;
+}
+
+/** Why an approved service is not visible to customers, if it is hidden. */
+function hiddenReason(s: Service): string | null {
+  if (s.adminDisabled) return 'Disabled by admin';
+  if (s.categoryActive === false) return 'Category disabled';
+  if (s.providerDisabled) return 'Provider disabled';
+  return null;
 }
 
 const ITEMS_PER_PAGE = 10;
@@ -41,7 +58,8 @@ export default function ServicesPage() {
   const [loading, setLoading] = useState(true);
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [filter, setFilter] = useState<'all' | 'active' | 'inactive' | 'disabled'>('all');
+  const [statusTarget, setStatusTarget] = useState<Service | null>(null);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -102,6 +120,8 @@ export default function ServicesPage() {
         Experience: s.experience,
         Address: s.address,
         Status: s.serviceActive ? 'Active' : 'Inactive',
+        'Visible to customers': s.visibleToCustomers ? 'Yes' : 'No',
+        'Hidden because': hiddenReason(s) ?? '',
       })),
       'services'
     );
@@ -112,12 +132,19 @@ export default function ServicesPage() {
     total: services.length,
     active: services.filter((s) => s.serviceActive).length,
     inactive: services.filter((s) => !s.serviceActive).length,
+    disabled: services.filter((s) => s.adminDisabled).length,
   };
 
   const filtered = services
     .filter((s) => {
       const matchesFilter =
-        filter === 'all' ? true : filter === 'active' ? s.serviceActive : !s.serviceActive;
+        filter === 'all'
+          ? true
+          : filter === 'active'
+            ? s.serviceActive
+            : filter === 'disabled'
+              ? !!s.adminDisabled
+              : !s.serviceActive;
 
       const matchesSearch =
         s.title?.toLowerCase().includes(search.toLowerCase()) ||
@@ -216,7 +243,7 @@ export default function ServicesPage() {
         {/* Filters + Search */}
         <div className="flex flex-wrap gap-3 items-center justify-between">
           <div className="flex gap-2">
-            {(['all', 'active', 'inactive'] as const).map((f) => (
+            {(['all', 'active', 'inactive', 'disabled'] as const).map((f) => (
               <button
                 key={f}
                 onClick={() => {
@@ -232,7 +259,7 @@ export default function ServicesPage() {
                 {f === 'all' ? 'All Services' : f}
                 {f !== 'all' && (
                   <span className="ml-1.5 text-xs opacity-70">
-                    ({f === 'active' ? stats.active : stats.inactive})
+                    ({f === 'active' ? stats.active : f === 'disabled' ? stats.disabled : stats.inactive})
                   </span>
                 )}
               </button>
@@ -311,6 +338,11 @@ export default function ServicesPage() {
                             )}
                             {service.serviceActive ? 'Active' : 'Inactive'}
                           </span>
+                          {service.serviceActive && hiddenReason(service) && (
+                            <span className="mt-1.5 flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
+                              <Ban size={12} /> {hiddenReason(service)}
+                            </span>
+                          )}
                         </td>
                         <td className="px-6 py-4 text-center">
                           <button
@@ -385,6 +417,17 @@ export default function ServicesPage() {
 
             {/* Body */}
             <div className="p-8 space-y-8 overflow-y-auto">
+              {hiddenReason(selectedService) && (
+                <div className="flex gap-3 p-4 rounded-2xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 text-sm text-amber-800 dark:text-amber-300">
+                  <Ban size={18} className="flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold">Hidden from customers: {hiddenReason(selectedService)}</p>
+                    {selectedService.adminDisabled && selectedService.adminDisabledReason && (
+                      <p className="mt-0.5">Reason: {selectedService.adminDisabledReason}</p>
+                    )}
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <p className="text-xs uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1">
@@ -483,14 +526,52 @@ export default function ServicesPage() {
               )}
 
               {selectedService.serviceActive && (
-                <div className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-2">
-                  <CheckCircle size={20} />
-                  Service is Active
+                <div className="flex items-center gap-4">
+                  {!selectedService.adminDisabled && (
+                    <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-2">
+                      <CheckCircle size={20} />
+                      Approved
+                    </span>
+                  )}
+                  <Can permission={PERMISSIONS.SERVICE_STATUS_MANAGE}>
+                    <Button
+                      variant={selectedService.adminDisabled ? 'default' : 'destructive'}
+                      onClick={() => setStatusTarget(selectedService)}
+                      className={selectedService.adminDisabled ? 'bg-emerald-600 hover:bg-emerald-500' : ''}
+                    >
+                      <Power className="mr-2" size={18} />
+                      {selectedService.adminDisabled ? 'Enable Service' : 'Disable Service'}
+                    </Button>
+                  </Can>
                 </div>
               )}
             </div>
           </div>
         </div>
+      )}
+      {statusTarget && (
+        <StatusToggleModal
+          target="services"
+          id={statusTarget.id}
+          name={`${statusTarget.title} · ${statusTarget.providerName}`}
+          currentlyEnabled={!statusTarget.adminDisabled}
+          onClose={() => setStatusTarget(null)}
+          onDone={(enabled, reason) => {
+            const patch = (s: Service): Service =>
+              s.id === statusTarget.id
+                ? {
+                    ...s,
+                    adminDisabled: !enabled,
+                    adminDisabledReason: reason,
+                    visibleToCustomers:
+                      enabled && s.serviceActive && s.categoryActive !== false && !s.providerDisabled,
+                  }
+                : s;
+            setServices((all) => all.map(patch));
+            setSelectedService((cur) => (cur ? patch(cur) : cur));
+            setStatusTarget(null);
+          }}
+        />
       )}
     </div>
   );
