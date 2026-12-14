@@ -13,6 +13,8 @@ import {
   UserCog,
   ShieldCheck,
   ScrollText,
+  Wallet,
+  Megaphone,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -29,6 +31,8 @@ const menuSections = [
       { name: 'Categories', icon: Package, href: '/categories' },
       { name: 'Services', icon: Briefcase, href: '/services' },
       { name: 'Orders', icon: ShoppingCart, href: '/orders' },
+      { name: 'Commissions', icon: Wallet, href: '/commissions' },
+      { name: 'Advertisements', icon: Megaphone, href: '/advertisements' },
       { name: 'Feedbacks', icon: MessageSquare, href: '/feedbacks' },
     ],
   },

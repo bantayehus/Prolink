@@ -4,9 +4,9 @@ import {
   Phone, MapPin, Briefcase, Star, Mail, Shield,
   ShieldCheck, User, FileText, Hash,
   Download, RefreshCw, Search, Users, Clock,
-  ChevronLeft, ChevronRight
+  ChevronLeft, ChevronRight, Ban, LockOpen, ShieldAlert
 } from 'lucide-react';
-import { apiClient } from '@/lib/api';
+import { apiClient, errorMessage } from '@/lib/api';
 import { Can } from '@/components/Can';
 import { PERMISSIONS } from '@/lib/permissions';
 import { exportToCSV } from '@/lib/exportUtils';
@@ -29,6 +29,10 @@ interface Provider {
   nationalIdPath: string | null;
   rating: number;
   verified: boolean;
+  consecutiveRejections?: number | null;
+  totalRejections?: number | null;
+  accessBlocked?: boolean;
+  blockedAt?: string | null;
 }
 
 const ITEMS_PER_PAGE = 8;
@@ -114,6 +118,20 @@ export default function ProvidersPage() {
     }
   };
 
+  const handleUnblock = async (provider: Provider) => {
+    setActionLoading(true);
+    try {
+      await apiClient.unblockProvider(provider.id);
+      toast.success(`${provider.fullName} can switch to provider mode again`);
+      setSelectedProvider({ ...provider, accessBlocked: false, consecutiveRejections: 0, blockedAt: null });
+      fetchProviders();
+    } catch (e: unknown) {
+      toast.error(errorMessage(e, 'Could not unblock the provider'));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const handleExport = () => {
     exportToCSV(
       filtered.map((p) => ({
@@ -127,6 +145,9 @@ export default function ProvidersPage() {
         'TIN Number': p.tinNumber ?? '—',
         Rating: p.rating.toFixed(1),
         Status: p.verified ? 'Verified' : 'Pending',
+        Blocked: p.accessBlocked ? 'Yes' : 'No',
+        'Rejections in a row': p.consecutiveRejections ?? 0,
+        'Total rejections': p.totalRejections ?? 0,
       })),
       'providers'
     );
@@ -371,6 +392,11 @@ export default function ProvidersPage() {
                             {p.verified ? <ShieldCheck size={12} /> : <Shield size={12} />}
                             {p.verified ? 'Verified' : 'Pending'}
                           </span>
+                          {p.accessBlocked && (
+                            <span className="ml-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold uppercase bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30">
+                              <Ban size={12} /> Blocked
+                            </span>
+                          )}
                         </td>
                         <td className="px-6 py-4 text-center">
                           <button
@@ -508,6 +534,26 @@ export default function ProvidersPage() {
                     </p>
                   </div>
                 </div>
+                <div
+                  className={`rounded-xl border p-3 ${
+                    selectedProvider.accessBlocked
+                      ? 'border-rose-200 bg-rose-50 dark:border-rose-500/30 dark:bg-rose-500/10'
+                      : 'border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                    <ShieldAlert size={15} className={selectedProvider.accessBlocked ? 'text-rose-500' : 'text-slate-400'} />
+                    {selectedProvider.accessBlocked ? 'Blocked from provider mode' : 'Order rejections'}
+                  </div>
+                  <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+                    {selectedProvider.consecutiveRejections ?? 0} in a row · {selectedProvider.totalRejections ?? 0} in total
+                  </p>
+                  {selectedProvider.accessBlocked && selectedProvider.blockedAt && (
+                    <p className="text-xs text-rose-600 dark:text-rose-300 mt-1">
+                      Since {new Date(selectedProvider.blockedAt).toLocaleString()}
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="md:col-span-2">
@@ -578,6 +624,16 @@ export default function ProvidersPage() {
               >
                 Close
               </button>
+
+              {selectedProvider.accessBlocked && hasPermission(PERMISSIONS.PROVIDER_UPDATE) && (
+                <Button
+                  onClick={() => handleUnblock(selectedProvider)}
+                  disabled={actionLoading}
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white"
+                >
+                  <LockOpen size={15} /> Unblock provider
+                </Button>
+              )}
 
               {!selectedProvider.verified && hasPermission(PERMISSIONS.PROVIDER_VERIFY) && (
                 <div className="flex gap-3">

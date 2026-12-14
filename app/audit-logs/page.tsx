@@ -31,12 +31,19 @@ const ACTIONS: { value: string; label: string }[] = [
   { value: 'CATEGORY_CREATED', label: 'Category created' },
   { value: 'CATEGORY_UPDATED', label: 'Category updated' },
   { value: 'CATEGORY_DELETED', label: 'Category deleted' },
+  { value: 'COMMISSION_APPROVED', label: 'Commission approved' },
+  { value: 'COMMISSION_REJECTED', label: 'Commission rejected' },
+  { value: 'PROVIDER_UNBLOCKED', label: 'Provider unblocked' },
+  { value: 'AD_CREATED', label: 'Advertisement created' },
+  { value: 'AD_UPDATED', label: 'Advertisement updated' },
+  { value: 'AD_DELETED', label: 'Advertisement deleted' },
+  { value: 'MARKETPLACE_SETTINGS_UPDATED', label: 'Commission settings changed' },
 ];
 const ACTION_LABELS = Object.fromEntries(ACTIONS.map((a) => [a.value, a.label]));
 
 function actionTone(action: string) {
-  if (/DELETED|DISABLED|REJECTED|UNVERIFIED/.test(action)) return 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300';
-  if (/CREATED|ENABLED|APPROVED|VERIFIED/.test(action)) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300';
+  if (/DELETED|DISABLED|REJECTED|UNVERIFIED|BLOCKED$/.test(action) && !/UNBLOCKED/.test(action)) return 'bg-rose-50 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300';
+  if (/CREATED|ENABLED|APPROVED|VERIFIED|UNBLOCKED/.test(action)) return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300';
   if (/LOGIN/.test(action)) return 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
   return 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300';
 }

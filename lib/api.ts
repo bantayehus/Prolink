@@ -100,6 +100,91 @@ export interface RolePayload {
   permissions: string[];
 }
 
+// ─── Commission payments ─────────────────────────────────────────────────────
+export type CommissionStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
+
+export interface CommissionOrder {
+  orderId: number;
+  serviceName: string | null;
+  customerName: string | null;
+  status: string;
+  requestDate: string | null;
+  price: number | null;
+  commission: number | null;
+}
+
+export interface CommissionPayment {
+  id: number;
+  providerId?: number;
+  providerName?: string;
+  providerPhone?: string;
+  ordersTotal: number;
+  commissionRate: number;
+  amount: number;
+  transactionId: string;
+  paymentChannel: string | null;
+  status: CommissionStatus;
+  submittedAt: string;
+  reviewedAt: string | null;
+  reviewedByName: string | null;
+  reviewNote: string | null;
+  orderCount?: number;
+  orders?: CommissionOrder[];
+  [key: string]: unknown;
+}
+
+export interface PaymentAccount {
+  bank: string;
+  accountName: string;
+  accountNumber: string;
+}
+
+/** Commission and rejection rules, edited on the Commissions page. */
+export interface MarketplaceSettings {
+  commissionPercent: number;
+  unpaidOrderLimit: number;
+  rejectionWarningAfter: number;
+  rejectionBlockAfter: number;
+  accounts: PaymentAccount[];
+  maxCommissionPercent?: number;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+}
+
+// ─── Advertisements ──────────────────────────────────────────────────────────
+export interface Advertisement {
+  id: number;
+  title: string;
+  subtitle: string | null;
+  ctaLabel: string | null;
+  linkUrl: string | null;
+  targetCategory: string | null;
+  backgroundColor: string | null;
+  hasImage: boolean;
+  imageUrl: string | null;
+  active: boolean;
+  live: boolean;
+  displayOrder: number;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  createdBy: string | null;
+}
+
+export interface AdvertisementInput {
+  title: string;
+  subtitle?: string;
+  ctaLabel?: string;
+  linkUrl?: string;
+  targetCategory?: string;
+  backgroundColor?: string;
+  displayOrder?: number;
+  active: boolean;
+  startsAt?: string;
+  endsAt?: string;
+}
+
 /** Extracts a displayable message from an unknown thrown value. */
 export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
@@ -305,6 +390,129 @@ class ApiClient {
     } catch {
       return null;
     }
+  }
+
+  // ─── Multipart (form-data) request: the browser sets the boundary header ─
+  private async formRequest(endpoint: string, method: 'POST' | 'PUT', form: FormData) {
+    const token = this.getToken();
+    if (!token) {
+      window.dispatchEvent(new Event('token-expired'));
+      throw new Error('No auth token found. Please log in.');
+    }
+    const response = await fetch(`${BASE_URL}${endpoint}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
+    if (response.status === 401) {
+      this.clearToken();
+      window.dispatchEvent(new Event('token-expired'));
+      throw new Error('Session expired. Please log in again.');
+    }
+    if (!response.ok) {
+      let message = `HTTP ${response.status}: Request failed`;
+      try {
+        const data = await response.json();
+        message = data.message || message;
+      } catch {
+        /* not JSON */
+      }
+      throw new Error(message);
+    }
+    return response.json();
+  }
+
+  /** Authenticated file download as an object URL plus its type (images or PDF). */
+  async fetchFile(endpoint: string): Promise<{ url: string; type: string } | null> {
+    const token = this.getToken();
+    if (!token) return null;
+    try {
+      const response = await fetch(`${BASE_URL}${endpoint}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return { url: URL.createObjectURL(blob), type: blob.type };
+    } catch {
+      return null;
+    }
+  }
+
+  // ─── Commission payments ─────────────────────────────────────────────
+  async getCommissionPayments(status?: CommissionStatus | ''): Promise<CommissionPayment[]> {
+    return this.authRequest(`/api/admin/commission-payments${toQuery({ status: status || undefined })}`);
+  }
+
+  async getCommissionPayment(id: number): Promise<CommissionPayment> {
+    return this.authRequest(`/api/admin/commission-payments/${id}`);
+  }
+
+  async getCommissionReceipt(id: number) {
+    return this.fetchFile(`/api/admin/commission-payments/${id}/receipt`);
+  }
+
+  async approveCommissionPayment(id: number, note?: string): Promise<CommissionPayment> {
+    return this.authRequest(`/api/admin/commission-payments/${id}/approve`, {
+      method: 'PUT',
+      body: JSON.stringify({ note: note || null }),
+    });
+  }
+
+  async rejectCommissionPayment(id: number, note: string): Promise<CommissionPayment> {
+    return this.authRequest(`/api/admin/commission-payments/${id}/reject`, {
+      method: 'PUT',
+      body: JSON.stringify({ note }),
+    });
+  }
+
+  /** Lifts the block applied after too many consecutive order rejections. */
+  async getMarketplaceSettings(): Promise<MarketplaceSettings> {
+    return this.authRequest('/api/admin/marketplace-settings');
+  }
+
+  async updateMarketplaceSettings(settings: MarketplaceSettings): Promise<MarketplaceSettings> {
+    return this.authRequest('/api/admin/marketplace-settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
+  }
+
+  async unblockProvider(providerId: number) {
+    return this.authRequest(`/api/admin/providers/${providerId}/unblock`, { method: 'PUT' });
+  }
+
+  // ─── Advertisements ──────────────────────────────────────────────────
+  async getAdvertisements(): Promise<Advertisement[]> {
+    return this.authRequest('/api/admin/ads');
+  }
+
+  private adForm(input: AdvertisementInput, image?: File | null, removeImage?: boolean): FormData {
+    const form = new FormData();
+    Object.entries(input).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') form.append(key, String(value));
+    });
+    if (image) form.append('image', image);
+    if (removeImage) form.append('removeImage', 'true');
+    return form;
+  }
+
+  async createAdvertisement(input: AdvertisementInput, image?: File | null): Promise<Advertisement> {
+    return this.formRequest('/api/admin/ads', 'POST', this.adForm(input, image));
+  }
+
+  async updateAdvertisement(id: number, input: AdvertisementInput, image?: File | null, removeImage = false): Promise<Advertisement> {
+    return this.formRequest(`/api/admin/ads/${id}`, 'PUT', this.adForm(input, image, removeImage));
+  }
+
+  async setAdvertisementActive(id: number, active: boolean): Promise<Advertisement> {
+    return this.authRequest(`/api/admin/ads/${id}/status`, { method: 'PATCH', body: JSON.stringify({ active }) });
+  }
+
+  async deleteAdvertisement(id: number) {
+    return this.authRequest(`/api/admin/ads/${id}`, { method: 'DELETE' });
+  }
+
+  async getAdvertisementImage(id: number): Promise<string | null> {
+    const file = await this.fetchFile(`/api/admin/ads/${id}/image`);
+    return file?.url ?? null;
   }
 
   // ─── Auth ────────────────────────────────────────────────────────────
