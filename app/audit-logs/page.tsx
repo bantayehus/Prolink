@@ -34,6 +34,7 @@ const ACTIONS: { value: string; label: string }[] = [
   { value: 'CATEGORY_ENABLED', label: 'Category enabled' },
   { value: 'CATEGORY_DISABLED', label: 'Category disabled' },
   { value: 'CATEGORY_COMMISSION_UPDATED', label: 'Category commission changed' },
+  { value: 'COMMISSION_MODE_UPDATED', label: 'Commission mode changed' },
   { value: 'SERVICE_ENABLED', label: 'Service enabled' },
   { value: 'SERVICE_DISABLED', label: 'Service disabled' },
   { value: 'PROVIDER_ENABLED', label: 'Provider enabled' },

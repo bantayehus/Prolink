@@ -140,8 +140,12 @@ export interface PaymentAccount {
 }
 
 /** Commission and rejection rules, edited on the Commissions page. */
+/** ALL_CATEGORIES: one rate for every category. PER_CATEGORY: each category's own rate (else the default). */
+export type CommissionMode = 'ALL_CATEGORIES' | 'PER_CATEGORY';
+
 export interface MarketplaceSettings {
   commissionPercent: number;
+  commissionMode?: CommissionMode;
   unpaidOrderLimit: number;
   rejectionWarningAfter: number;
   rejectionBlockAfter: number;
@@ -160,6 +164,13 @@ export interface CategoryCommission {
   commissionPercent: number | null;
   effectivePercent: number;
   usesDefault: boolean;
+}
+
+export interface CategoryCommissionOverview {
+  commissionMode: CommissionMode;
+  defaultPercent: number;
+  maxCommissionPercent: number;
+  categories: CategoryCommission[];
 }
 
 export type ModerationTarget = 'categories' | 'services' | 'providers' | 'customers';
@@ -493,8 +504,16 @@ class ApiClient {
     });
   }
 
-  async getCategoryCommissions(): Promise<CategoryCommission[]> {
+  async getCategoryCommissions(): Promise<CategoryCommissionOverview> {
     return this.authRequest('/api/admin/categories/commission');
+  }
+
+  /** Same rate for all categories, or a separate rate per category. */
+  async updateCommissionMode(commissionMode: CommissionMode): Promise<MarketplaceSettings> {
+    return this.authRequest('/api/admin/marketplace-settings/commission-mode', {
+      method: 'PUT',
+      body: JSON.stringify({ commissionMode }),
+    });
   }
 
   /** percent null puts the category back on the marketplace default rate. */

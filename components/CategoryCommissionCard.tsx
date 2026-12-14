@@ -1,20 +1,51 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Pencil, RotateCcw, Tags, Check, X } from 'lucide-react';
+import { Pencil, RotateCcw, Tags, Check, X, Layers, LayoutGrid, Info } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { apiClient, errorMessage, type CategoryCommission } from '@/lib/api';
+import {
+  apiClient,
+  errorMessage,
+  type CategoryCommission,
+  type CommissionMode,
+  type MarketplaceSettings,
+} from '@/lib/api';
 import { PERMISSIONS } from '@/lib/permissions';
 import { useAuth } from '@/context/AuthContext';
 import { StatusPill } from '@/components/StatusToggleModal';
 
 const MAX_PERCENT = 30;
 
+const MODES: { value: CommissionMode; title: string; description: string; icon: React.ReactNode }[] = [
+  {
+    value: 'ALL_CATEGORIES',
+    title: 'Same rate for all categories',
+    description: 'Every job is charged the commission rate above.',
+    icon: <Layers size={18} />,
+  },
+  {
+    value: 'PER_CATEGORY',
+    title: 'Separate rate per category',
+    description: 'Each category is charged its own rate; categories without one use the default.',
+    icon: <LayoutGrid size={18} />,
+  },
+];
+
 /**
- * Commission by category. A category without its own rate uses the marketplace default.
- * The rate in force is locked onto each job when the provider accepts it, so changes only
- * affect jobs accepted afterwards.
+ * How commission is set: one rate for all categories, or a separate rate per category, plus the
+ * per-category rates. The rate in force is locked onto each job when the provider accepts it, so
+ * changes only affect jobs accepted afterwards.
  */
-export function CategoryCommissionCard() {
+export function CategoryCommissionCard({
+  mode,
+  defaultPercent,
+  reloadKey,
+  onModeChanged,
+}: {
+  mode: CommissionMode;
+  defaultPercent: number;
+  reloadKey: number;
+  onModeChanged: (settings: MarketplaceSettings) => void;
+}) {
   const { hasPermission } = useAuth();
   const canEdit = hasPermission(PERMISSIONS.COMMISSION_SETTINGS_MANAGE);
   const [rows, setRows] = useState<CategoryCommission[] | null>(null);
@@ -22,17 +53,37 @@ export function CategoryCommissionCard() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const perCategory = mode === 'PER_CATEGORY';
 
   useEffect(() => {
     let cancelled = false;
     apiClient
       .getCategoryCommissions()
-      .then((data) => !cancelled && setRows(data))
+      .then((data) => !cancelled && setRows(data.categories))
       .catch((e: unknown) => !cancelled && setError(errorMessage(e, 'Could not load category commissions')));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
+
+  const switchMode = async (next: CommissionMode) => {
+    if (next === mode || switching) return;
+    setSwitching(true);
+    try {
+      const saved = await apiClient.updateCommissionMode(next);
+      toast.success(
+        next === 'PER_CATEGORY'
+          ? 'Each category now uses its own rate'
+          : 'All categories now use the same rate'
+      );
+      onModeChanged(saved);
+    } catch (e) {
+      toast.error(errorMessage(e, 'Could not change how commission is set'));
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   const save = async (row: CategoryCommission, percent: number | null) => {
     if (percent !== null) {
@@ -52,7 +103,7 @@ export function CategoryCommissionCard() {
       setEditingId(null);
       toast.success(
         percent === null
-          ? `${row.name} now uses the default rate`
+          ? `${row.name} rate cleared (uses the default)`
           : `${row.name} commission set to ${percent}%`
       );
     } catch (e) {
@@ -64,14 +115,55 @@ export function CategoryCommissionCard() {
 
   return (
     <div className="mt-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Tags size={16} className="text-indigo-500" />
-          <h2 className="font-semibold text-slate-900 dark:text-white">Commission by category</h2>
+      <div className="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Tags size={16} className="text-indigo-500" />
+            <h2 className="font-semibold text-slate-900 dark:text-white">How commission is set</h2>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Changes apply to jobs accepted from now on.</p>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Categories without their own rate use the default. Changes apply to jobs accepted from now on.
-        </p>
+        <div role="radiogroup" aria-label="How commission is set" className="mt-3 grid sm:grid-cols-2 gap-3">
+          {MODES.map((m) => {
+            const selected = m.value === mode;
+            return (
+              <button
+                key={m.value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={!canEdit || switching}
+                onClick={() => switchMode(m.value)}
+                className={`text-left flex gap-3 p-4 rounded-xl border-2 transition ${
+                  selected
+                    ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-500/10'
+                    : 'border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-500/50'
+                } ${!canEdit && !selected ? 'opacity-50' : ''} disabled:cursor-default`}
+              >
+                <span
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                    selected
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  {m.icon}
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-slate-900 dark:text-white">{m.title}</span>
+                  <span className="block text-xs text-slate-500 dark:text-slate-400 mt-0.5">{m.description}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        {!perCategory && (
+          <p className="mt-3 flex items-start gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <Info size={14} className="flex-shrink-0 mt-px" />
+            Every category is charged {formatPercent(defaultPercent)}%. You can prepare category rates below; they are
+            used only after switching to &ldquo;Separate rate per category&rdquo;.
+          </p>
+        )}
       </div>
 
       {error ? (
@@ -91,7 +183,8 @@ export function CategoryCommissionCard() {
               <tr>
                 <th className="px-5 py-3 text-left font-medium">Category</th>
                 <th className="px-5 py-3 text-left font-medium">Status</th>
-                <th className="px-5 py-3 text-left font-medium">Rate in force</th>
+                <th className="px-5 py-3 text-left font-medium">Category rate</th>
+                <th className="px-5 py-3 text-left font-medium">Charged now</th>
                 {canEdit && <th className="px-5 py-3 text-right font-medium">Actions</th>}
               </tr>
             </thead>
@@ -125,18 +218,30 @@ export function CategoryCommissionCard() {
                           />
                           <span className="text-slate-500">%</span>
                         </div>
-                      ) : (
-                        <span className="text-slate-900 dark:text-white font-semibold">
-                          {Number(row.effectivePercent)}%
-                          <span
-                            className={`ml-2 text-xs font-medium ${
-                              row.usesDefault ? 'text-slate-400' : 'text-indigo-600 dark:text-indigo-400'
-                            }`}
-                          >
-                            {row.usesDefault ? 'default' : 'category rate'}
-                          </span>
+                      ) : row.commissionPercent != null ? (
+                        <span
+                          className={`font-semibold ${
+                            perCategory ? 'text-slate-900 dark:text-white' : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {Number(row.commissionPercent)}%
+                          {!perCategory && <span className="ml-2 text-xs font-medium">not in use</span>}
                         </span>
+                      ) : (
+                        <span className="text-slate-400 dark:text-slate-500">Not set</span>
                       )}
+                    </td>
+                    <td className="px-5 py-3">
+                      <span className="text-slate-900 dark:text-white font-semibold">
+                        {Number(row.effectivePercent)}%
+                        <span
+                          className={`ml-2 text-xs font-medium ${
+                            row.usesDefault ? 'text-slate-400' : 'text-indigo-600 dark:text-indigo-400'
+                          }`}
+                        >
+                          {row.usesDefault ? (perCategory ? 'default' : 'same for all') : 'category rate'}
+                        </span>
+                      </span>
                     </td>
                     {canEdit && (
                       <td className="px-5 py-3">
@@ -161,15 +266,15 @@ export function CategoryCommissionCard() {
                                 label={`Set rate for ${row.name}`}
                                 onClick={() => {
                                   setEditingId(row.categoryId);
-                                  setDraft(String(Number(row.effectivePercent)));
+                                  setDraft(String(Number(row.commissionPercent ?? row.effectivePercent)));
                                 }}
                                 tone="indigo"
                               >
                                 <Pencil size={14} />
                               </IconButton>
-                              {!row.usesDefault && (
+                              {row.commissionPercent != null && (
                                 <IconButton
-                                  label={`Use default rate for ${row.name}`}
+                                  label={`Clear the rate for ${row.name}`}
                                   disabled={saving}
                                   onClick={() => save(row, null)}
                                 >
@@ -222,4 +327,8 @@ function IconButton({
       {children}
     </button>
   );
+}
+
+function formatPercent(n: number): string {
+  return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : '';
 }

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { apiClient, errorMessage, MarketplaceSettings, PaymentAccount } from '@/lib/api';
 import { PERMISSIONS } from '@/lib/permissions';
 import { Can } from '@/components/Can';
+import { CategoryCommissionCard } from '@/components/CategoryCommissionCard';
 import {
   Modal,
   inputClass,
@@ -20,6 +21,8 @@ export function CommissionSettingsCard() {
   const [settings, setSettings] = useState<MarketplaceSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  // Bumped whenever the default rate or mode changes, so the category table reloads its rates
+  const [categoryReloadKey, setCategoryReloadKey] = useState(0);
 
   useEffect(() => {
     apiClient
@@ -40,16 +43,22 @@ export function CommissionSettingsCard() {
   }
 
   const rate = Number(settings.commissionPercent);
+  const perCategory = settings.commissionMode === 'PER_CATEGORY';
   return (
+    <>
     <div className="mt-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
       <div className="flex flex-wrap items-stretch">
         <div className="bg-gradient-to-br from-indigo-600 to-purple-600 text-white px-6 py-5 flex flex-col justify-center min-w-[180px]">
-          <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">Commission rate</p>
+          <p className="text-xs uppercase tracking-wider text-white/70 font-semibold">
+            {perCategory ? 'Default rate' : 'Commission rate'}
+          </p>
           <p className="text-4xl font-extrabold mt-1">
             {formatPercent(rate)}
             <span className="text-2xl">%</span>
           </p>
-          <p className="text-xs text-white/70 mt-1">of each accepted job</p>
+          <p className="text-xs text-white/70 mt-1 max-w-[180px]">
+            {perCategory ? 'for categories without their own rate' : 'of each accepted job, in every category'}
+          </p>
         </div>
 
         <div className="flex-1 grid sm:grid-cols-3 gap-4 p-5 min-w-[280px]">
@@ -88,10 +97,22 @@ export function CommissionSettingsCard() {
           onSaved={(s) => {
             setSettings(s);
             setEditing(false);
+            setCategoryReloadKey((k) => k + 1);
           }}
         />
       )}
     </div>
+
+    <CategoryCommissionCard
+      mode={settings.commissionMode ?? 'ALL_CATEGORIES'}
+      defaultPercent={rate}
+      reloadKey={categoryReloadKey}
+      onModeChanged={(s) => {
+        setSettings(s);
+        setCategoryReloadKey((k) => k + 1);
+      }}
+    />
+    </>
   );
 }
 
@@ -162,7 +183,11 @@ function SettingsEditor({
   return (
     <Modal
       title="Commission rules"
-      subtitle="Applies to every provider"
+      subtitle={
+        initial.commissionMode === 'PER_CATEGORY'
+          ? 'The rate here is the default for categories without their own rate'
+          : 'Applies to every provider and every category'
+      }
       onClose={onClose}
       size="xl"
       footer={
@@ -179,7 +204,9 @@ function SettingsEditor({
       <div className="space-y-6">
         <div className="grid sm:grid-cols-2 gap-4">
           <div>
-            <label className={labelClass}>Commission rate</label>
+            <label className={labelClass}>
+              {initial.commissionMode === 'PER_CATEGORY' ? 'Default commission rate' : 'Commission rate'}
+            </label>
             <div className="relative">
               <input
                 className={`${inputClass} pr-10`}

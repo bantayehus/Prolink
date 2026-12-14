@@ -9,7 +9,6 @@ import { apiClient, CommissionPayment, CommissionStatus, errorMessage } from '@/
 import { PERMISSIONS } from '@/lib/permissions';
 import { Can } from '@/components/Can';
 import { CommissionSettingsCard } from '@/components/CommissionSettingsCard';
-import { CategoryCommissionCard } from '@/components/CategoryCommissionCard';
 import {
   Modal, inputClass, labelClass, primaryButtonClass, secondaryButtonClass, dangerButtonClass,
 } from '@/components/Modal';
@@ -212,7 +211,6 @@ export default function CommissionsPage() {
         </div>
 
         <CommissionSettingsCard />
-        <CategoryCommissionCard />
 
         <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4">
           <Stat icon={<Clock size={18} />} tone="amber" label="Waiting for review" value={String(stats.pendingCount)} />
