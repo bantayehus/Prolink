@@ -215,6 +215,60 @@ export interface AdvertisementInput {
 }
 
 /** Extracts a displayable message from an unknown thrown value. */
+// ─── App translations ─────────────────────────────────────────────────
+export interface AppLanguage {
+  code: string;
+  name: string;
+  nativeName: string;
+  enabled: boolean;
+  default: boolean;
+  displayOrder: number;
+  version: string;
+  updatedAt: string | null;
+  totalKeys: number;
+  translatedKeys: number;
+  missingKeys: number;
+  percent: number;
+}
+
+export interface TranslationKey {
+  id: number;
+  key: string;
+  group: string;
+  description: string | null;
+  /** language code -> text */
+  values: Record<string, string>;
+  /** Languages whose text doesn't use the same {{placeholders}} as English */
+  placeholderIssues: string[];
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface TranslationKeyPage {
+  content: TranslationKey[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  groups: string[];
+}
+
+export interface TranslationKeyInput {
+  key?: string;
+  group?: string;
+  description?: string;
+  values?: Record<string, string>;
+}
+
+export interface TranslationImportResult {
+  language: string;
+  created: number;
+  updated: number;
+  unchanged: number;
+  skipped: string[];
+  rejected: { key: string; reason: string }[];
+}
+
 export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -570,6 +624,42 @@ class ApiClient {
   async getAdvertisementImage(id: number): Promise<string | null> {
     const file = await this.fetchFile(`/api/admin/ads/${id}/image`);
     return file?.url ?? null;
+  }
+
+  // ─── App translations ────────────────────────────────────────────────
+  async getTranslationLanguages(): Promise<AppLanguage[]> {
+    return this.authRequest('/api/admin/i18n/languages');
+  }
+
+  async updateTranslationLanguage(code: string, changes: { enabled?: boolean; name?: string; nativeName?: string }): Promise<AppLanguage> {
+    return this.authRequest(`/api/admin/i18n/languages/${code}`, { method: 'PATCH', body: JSON.stringify(changes) });
+  }
+
+  async getTranslationKeys(params: { search?: string; group?: string; missingIn?: string; page?: number; size?: number }): Promise<TranslationKeyPage> {
+    return this.authRequest(`/api/admin/i18n/keys${toQuery(params)}`);
+  }
+
+  async createTranslationKey(input: TranslationKeyInput): Promise<TranslationKey> {
+    return this.authRequest('/api/admin/i18n/keys', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  async updateTranslationKey(id: number, input: TranslationKeyInput): Promise<TranslationKey> {
+    return this.authRequest(`/api/admin/i18n/keys/${id}`, { method: 'PUT', body: JSON.stringify(input) });
+  }
+
+  async deleteTranslationKey(id: number) {
+    return this.authRequest(`/api/admin/i18n/keys/${id}`, { method: 'DELETE' });
+  }
+
+  async exportTranslations(code: string): Promise<Record<string, string>> {
+    return this.authRequest(`/api/admin/i18n/export/${code}`);
+  }
+
+  async importTranslations(code: string, texts: unknown, createMissingKeys: boolean): Promise<TranslationImportResult> {
+    return this.authRequest(`/api/admin/i18n/import/${code}${toQuery({ createMissingKeys })}`, {
+      method: 'POST',
+      body: JSON.stringify(texts),
+    });
   }
 
   // ─── Auth ────────────────────────────────────────────────────────────

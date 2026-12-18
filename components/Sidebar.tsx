@@ -15,6 +15,7 @@ import {
   ScrollText,
   Wallet,
   Megaphone,
+  Languages,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -33,6 +34,7 @@ const menuSections = [
       { name: 'Orders', icon: ShoppingCart, href: '/orders' },
       { name: 'Commissions', icon: Wallet, href: '/commissions' },
       { name: 'Advertisements', icon: Megaphone, href: '/advertisements' },
+      { name: 'App Translations', icon: Languages, href: '/translations' },
       { name: 'Feedbacks', icon: MessageSquare, href: '/feedbacks' },
     ],
   },
