@@ -40,6 +40,8 @@ interface Order {
   providerName: string | null;
   providerAddress: string | null;
   providerPhone: string | null;
+  /** What the customer wrote about the task when sending the request. */
+  description?: string | null;
 }
 
 type FilterStatus = 'all' | 'pending' | 'accepted' | 'completed' | 'rejected';
@@ -113,6 +115,7 @@ export default function OrdersPage() {
         o.customerName?.toLowerCase().includes(search.toLowerCase()) ||
         o.providerName?.toLowerCase().includes(search.toLowerCase()) ||
         o.serviceName?.toLowerCase().includes(search.toLowerCase()) ||
+        o.description?.toLowerCase().includes(search.toLowerCase()) ||
         String(o.id).includes(search);
       return matchesFilter && matchesSearch;
     })
@@ -145,6 +148,7 @@ export default function OrdersPage() {
       'Provider Name': o.providerName ?? '—',
       'Provider Phone': o.providerPhone ?? '—',
       'Provider Address': o.providerAddress ?? '—',
+      'Task Description': o.description ?? '',
     }));
     exportToCSV(exportData, 'orders');
   };
@@ -339,6 +343,14 @@ export default function OrdersPage() {
                           <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
                             {o.professionalTitle ?? ''}
                           </p>
+                          {o.description && (
+                            <p
+                              className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs truncate"
+                              title={o.description}
+                            >
+                              “{o.description}”
+                            </p>
+                          )}
                         </td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2.5">
@@ -518,6 +530,20 @@ export default function OrdersPage() {
                       : '—'
                   }
                 />
+              </div>
+
+              {/* What the customer asked for */}
+              <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl p-5 border border-slate-100 dark:border-slate-700">
+                <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2">
+                  Task Description
+                </p>
+                {selectedOrder.description ? (
+                  <p className="text-sm text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words">
+                    {selectedOrder.description}
+                  </p>
+                ) : (
+                  <p className="text-sm text-slate-400 dark:text-slate-500 italic">The customer did not add a description.</p>
+                )}
               </div>
 
               {/* Customer + Provider */}
