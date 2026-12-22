@@ -269,6 +269,174 @@ export interface TranslationImportResult {
   rejected: { key: string; reason: string }[];
 }
 
+// ─── Consultancy & audit ────────────────────────────────────────────────────
+export type ConsultancyStatus =
+  | 'SUBMITTED' | 'INFO_REQUESTED' | 'FEE_NEGOTIATION' | 'FEE_AGREED' | 'ASSIGNED' | 'IN_PROGRESS'
+  | 'REPORT_SUBMITTED' | 'COMPLETED' | 'REJECTED' | 'CANCELLED';
+export type ConsultancyQuestionType =
+  | 'TEXT' | 'LONG_TEXT' | 'NUMBER' | 'MONEY' | 'DATE' | 'YES_NO' | 'SELECT' | 'MULTI_SELECT';
+
+export interface ConsultancyOrganization {
+  id: number;
+  legalName: string;
+  tinNumber: string | null;
+  licenseNumber: string | null;
+  sector: string;
+  region: string;
+  city: string;
+  address: string | null;
+  contactPerson: string;
+  contactPhone: string;
+  contactEmail: string | null;
+  updatedAt: string | null;
+}
+
+export interface ConsultancySummary {
+  id: number;
+  referenceCode: string;
+  organizationName: string;
+  sector: string | null;
+  requestTypeName: string;
+  status: ConsultancyStatus;
+  statusNote: string | null;
+  submittedAt: string;
+  updatedAt: string;
+  agreedFee: number | null;
+  feePaid: boolean;
+  currency: string;
+  pendingOfferBy: 'MINISTRY' | 'ORGANIZATION' | null;
+  pendingOfferAmount: number | null;
+  dueDate: string | null;
+  visitAt: string | null;
+}
+
+export interface ConsultancyFeeOffer {
+  id: number;
+  amount: number;
+  note: string | null;
+  offeredBy: 'MINISTRY' | 'ORGANIZATION';
+  offeredByName: string | null;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'COUNTERED' | 'WITHDRAWN';
+  responseNote: string | null;
+  createdAt: string;
+  respondedAt: string | null;
+}
+
+export interface ConsultancyAssignment {
+  id: number;
+  consultantId: number;
+  consultantName: string;
+  consultantPhone: string;
+  profession: string | null;
+  lead: boolean;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'REMOVED';
+  noConflictDeclared: boolean;
+  responseNote: string | null;
+  assignedByName: string | null;
+  assignedAt: string;
+  respondedAt: string | null;
+}
+
+export interface ConsultancyDocument {
+  id: number;
+  kind: 'SUPPORTING' | 'REPORT';
+  fileName: string;
+  contentType: string | null;
+  sizeBytes: number;
+  uploadedByParty: string;
+  uploadedAt: string;
+}
+
+export interface ConsultancyEvent {
+  id: number;
+  type: string;
+  statusAfter: ConsultancyStatus | null;
+  message: string | null;
+  actorName: string | null;
+  actorParty: 'ORGANIZATION' | 'MINISTRY' | 'CONSULTANT' | 'SYSTEM';
+  visibleToOrganization: boolean;
+  createdAt: string;
+}
+
+export interface ConsultancyDetail extends ConsultancySummary {
+  organization: ConsultancyOrganization;
+  requestedBy: { id: number; fullName: string; phone: string; email: string | null };
+  category: { id: number; name: string } | null;
+  description: string | null;
+  answers: { questionId: number | null; question: string; type: ConsultancyQuestionType; value: string }[];
+  offers: ConsultancyFeeOffer[];
+  paymentReference: string | null;
+  paidAt: string | null;
+  assignments: ConsultancyAssignment[];
+  documents: ConsultancyDocument[];
+  reportSummary: string | null;
+  reportSubmittedAt: string | null;
+  reportReviewNote: string | null;
+  completedAt: string | null;
+  timeline: ConsultancyEvent[];
+  actions: {
+    requestInfo: boolean;
+    reject: boolean;
+    offerFee: boolean;
+    acceptCounterOffer: boolean;
+    recordPayment: boolean;
+    assign: boolean;
+    reviewReport: boolean;
+    cancel: boolean;
+    note: boolean;
+  };
+}
+
+export interface ConsultancyInbox {
+  page: Page<ConsultancySummary>;
+  counts: Record<ConsultancyStatus, number>;
+  currency: string;
+}
+
+export interface Consultant {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  profession: string | null;
+  rating: number | null;
+  services: { id: number; title: string; category: string; experience: string | null }[];
+  openAssignments: number;
+}
+
+export interface ConsultancyRequestType {
+  id: number;
+  name: string;
+  description: string | null;
+  active: boolean;
+  displayOrder: number;
+  nameTranslations: Record<string, string>;
+}
+
+export interface ConsultancyQuestion {
+  id: number;
+  requestTypeId: number | null;
+  label: string;
+  helpText: string | null;
+  type: ConsultancyQuestionType;
+  required: boolean;
+  options: string[];
+  labelTranslations: Record<string, string>;
+  displayOrder: number;
+  active: boolean;
+}
+
+export interface ConsultancySetup {
+  types: ConsultancyRequestType[];
+  questions: ConsultancyQuestion[];
+  categories: { id: number; name: string; active: boolean; requestFlow: 'BOOKING' | 'CONSULTANCY' }[];
+  languages: { code: string; name: string; nativeName: string }[];
+  questionTypes: ConsultancyQuestionType[];
+}
+
+export type ConsultancyTypeInput = Partial<Omit<ConsultancyRequestType, 'id'>> & { name: string };
+export type ConsultancyQuestionInput = Omit<ConsultancyQuestion, 'id'>;
+
 export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -517,6 +685,99 @@ class ApiClient {
     } catch {
       return null;
     }
+  }
+
+  // ─── Consultancy & audit ─────────────────────────────────────────────
+  async getConsultancyRequests(params: { status?: string; search?: string; page?: number; size?: number } = {}): Promise<ConsultancyInbox> {
+    return this.authRequest(`/api/admin/consultancy/requests${toQuery(params)}`);
+  }
+
+  async getConsultancyRequest(id: number): Promise<ConsultancyDetail> {
+    return this.authRequest(`/api/admin/consultancy/requests/${id}`);
+  }
+
+  async getConsultancyDocument(id: number, documentId: number) {
+    return this.fetchFile(`/api/admin/consultancy/requests/${id}/documents/${documentId}`);
+  }
+
+  private consultancyAction(id: number, action: string, body: unknown): Promise<ConsultancyDetail> {
+    return this.authRequest(`/api/admin/consultancy/requests/${id}/${action}`, {
+      method: 'POST',
+      body: JSON.stringify(body ?? {}),
+    });
+  }
+
+  requestConsultancyInfo(id: number, message: string) {
+    return this.consultancyAction(id, 'request-info', { message });
+  }
+
+  rejectConsultancyRequest(id: number, message: string) {
+    return this.consultancyAction(id, 'reject', { message });
+  }
+
+  offerConsultancyFee(id: number, amount: string, note: string) {
+    return this.consultancyAction(id, 'fee-offers', { amount, note: note || null });
+  }
+
+  acceptConsultancyCounterOffer(id: number, message: string) {
+    return this.consultancyAction(id, 'fee/accept', { message: message || null });
+  }
+
+  recordConsultancyPayment(id: number, paid: boolean, reference: string) {
+    return this.consultancyAction(id, 'payment', { paid, reference: reference || null });
+  }
+
+  assignConsultants(id: number, body: { consultantIds: number[]; leadConsultantId: number; dueDate?: string; note?: string }) {
+    return this.consultancyAction(id, 'assign', body);
+  }
+
+  reviewConsultancyReport(id: number, approve: boolean, note: string) {
+    return this.consultancyAction(id, 'report-review', { approve, note: note || null });
+  }
+
+  cancelConsultancyRequest(id: number, message: string) {
+    return this.consultancyAction(id, 'cancel', { message });
+  }
+
+  addConsultancyNote(id: number, message: string, visibleToOrganization: boolean) {
+    return this.consultancyAction(id, 'notes', { message, visibleToOrganization });
+  }
+
+  async getConsultants(): Promise<Consultant[]> {
+    return this.authRequest('/api/admin/consultancy/consultants');
+  }
+
+  async getConsultancySetup(): Promise<ConsultancySetup> {
+    return this.authRequest('/api/admin/consultancy/setup');
+  }
+
+  async saveConsultancyType(id: number | null, body: ConsultancyTypeInput): Promise<ConsultancyRequestType> {
+    return this.authRequest(id ? `/api/admin/consultancy/types/${id}` : '/api/admin/consultancy/types', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async deleteConsultancyType(id: number): Promise<{ message: string }> {
+    return this.authRequest(`/api/admin/consultancy/types/${id}`, { method: 'DELETE' });
+  }
+
+  async saveConsultancyQuestion(id: number | null, body: ConsultancyQuestionInput): Promise<ConsultancyQuestion> {
+    return this.authRequest(id ? `/api/admin/consultancy/questions/${id}` : '/api/admin/consultancy/questions', {
+      method: id ? 'PUT' : 'POST',
+      body: JSON.stringify(body),
+    });
+  }
+
+  async deleteConsultancyQuestion(id: number): Promise<{ message: string }> {
+    return this.authRequest(`/api/admin/consultancy/questions/${id}`, { method: 'DELETE' });
+  }
+
+  async setCategoryRequestFlow(id: number, requestFlow: 'BOOKING' | 'CONSULTANCY') {
+    return this.authRequest(`/api/admin/consultancy/categories/${id}/flow`, {
+      method: 'PUT',
+      body: JSON.stringify({ requestFlow }),
+    });
   }
 
   // ─── Commission payments ─────────────────────────────────────────────
