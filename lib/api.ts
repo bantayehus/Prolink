@@ -461,6 +461,14 @@ export function getCategoryImageUrl(name: string | null): string | null {
   return `${BASE_URL}/api/files/category-image?name=${encodeURIComponent(name)}`;
 }
 
+/** The stored login is no longer accepted (expired or revoked); the app returns to the login page. */
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('Your session has expired. Please sign in again.');
+    this.name = 'SessionExpiredError';
+  }
+}
+
 class ApiClient {
   private token: string | null = null;
 
@@ -588,7 +596,7 @@ class ApiClient {
       if (response.status === 401) {
         this.clearToken();
         window.dispatchEvent(new Event('token-expired'));
-        throw new Error('Token expired. Please login again.');
+        throw new SessionExpiredError();
       }
   
       // Handle non-200 responses by parsing the JSON error message
@@ -611,6 +619,8 @@ class ApiClient {
   
       return response.json();
     } catch (error: any) {
+      // An expired login is expected (the portal goes back to the login page): not worth an error overlay
+      if (error instanceof SessionExpiredError) throw error;
       console.error('❌ Fetch Error:', error.message);
       
       // Provide a helpful hint for network connectivity issues
