@@ -16,6 +16,7 @@ import {
   Wallet,
   Megaphone,
   Languages,
+  ClipboardCheck,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -35,6 +36,7 @@ const menuSections = [
       { name: 'Commissions', icon: Wallet, href: '/commissions' },
       { name: 'Advertisements', icon: Megaphone, href: '/advertisements' },
       { name: 'App Translations', icon: Languages, href: '/translations' },
+      { name: 'Consultancy & Audit', icon: ClipboardCheck, href: '/consultancy' },
       { name: 'Feedbacks', icon: MessageSquare, href: '/feedbacks' },
     ],
   },
@@ -101,7 +103,7 @@ export function Sidebar() {
             )}
             {section.items.map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href;
+          const isActive = pathname === item.href || (item.href !== '/' && pathname.startsWith(item.href + '/'));
 
           return (
             <Link
